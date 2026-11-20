@@ -4,8 +4,9 @@
     if ($_SERVER["REQUEST_METHOD"] === "POST") {
         header("Content-Type: application/json");
 
-        $userStmt =$pdo->prepare("INSERT INTO User (First_Name, Middle_Name, Last_Name, City, State, Country, Street_No, Street_Name, Zip_Code, User_Type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $loginStmt =$pdo->prepare("INSERT INTO Login (User_ID, Email, Password) VALUES (?, ?, ?)");
+        $userStmt = $pdo->prepare("INSERT INTO User (First_Name, Middle_Name, Last_Name, City, State, Country, Street_No, Street_Name, Zip_Code, User_Type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $loginStmt = $pdo->prepare("INSERT INTO Login (User_ID, Email, Password) VALUES (?, ?, ?)");
+        $userSubtypeStmt = null;
 
         $firstName = $_POST["first-name"];
         $middleName = $_POST["middle-name"];
@@ -19,10 +20,37 @@
         $streetName = $_POST["street-name"];
         $zipCode = $_POST["zip-code"];
 
-        $userType = 'Student';
-
         $email = $_POST["email"];
         $password = $_POST["password"];
+        $userType = $_POST["user-type"];
+        
+        // Validate user type
+        switch ($userType) {
+            case "student":
+                $userSubtypeStmt = $pdo->prepare("INSERT INTO Student 
+                    (Student_ID, Student_Type, Student_Status) 
+                    VALUES (?, 'Full-Time', 'Active Student')
+                ");  // ^ Student Defaults
+                break;
+            case "admin":
+                $userSubtypeStmt = $pdo->prepare("INSERT INTO Admin 
+                    (Admin_ID, Security_Level) 
+                    VALUES (?, 1)
+                ");  // ^ Admin Defaults
+                break;
+            case "faculty":
+                $userSubtypeStmt = $pdo->prepare("INSERT INTO Faculty 
+                    (Faculty_ID, Faculty_Type) 
+                    VALUES (?, 'Full-Time')
+                ");  // ^ Faculty Defaults
+                break;
+            default:
+                echo json_encode([
+                    "success" => false,
+                    "message" => "Invalid user type selected."
+                ]);
+                exit;
+        }
         
         // Validate password
         if (strlen($_POST["password"]) < 8) {
@@ -92,6 +120,24 @@
             exit;
         }
 
+        // Insert into user subtype table
+        $userSubtypeStmt->execute([$uid]);
+        
+        if ($userSubtypeStmt->errorCode() !== '00000') {
+            echo json_encode([
+                "success" => false,
+                "message" => $userSubtypeStmt->errorInfo
+            ]);
+            exit;
+        }
+        if ($userSubtypeStmt->rowCount() < 1) {  // No affected rows
+            echo json_encode([
+                "success" => false,
+                "message" => "Unable to create account. Please try again later."
+            ]);
+            exit;
+        }
+
         echo json_encode(["success" => true]);
         exit;
     }
@@ -123,6 +169,15 @@
             <div id="register-error" class="notif-red" hidden></div>
 
             <form id="register-form">
+                <label>Account Type
+                    <select name="user" id="user-select">
+                        <option value="student">Student</option>
+                        <option value="admin">Administrator</option>
+                        <option value="faculty">Faculty</option>
+                    </select>
+                </label>
+                <br>
+
                 <h2>Personal Info</h2>
 
                 <label>First Name
@@ -216,7 +271,8 @@
                         "street-name": document.getElementById("street-name").value,
                         "zip-code": document.getElementById("zip-code").value,
                         "email": document.getElementById("email").value,
-                        "password": document.getElementById("password").value
+                        "password": document.getElementById("password").value,
+                        "user-type": document.getElementById("user-select").value
                     }, 
                     (responseObj) => {
                         if (responseObj.success) {

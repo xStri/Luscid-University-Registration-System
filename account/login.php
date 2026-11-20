@@ -11,6 +11,7 @@
         header("Content-Type: application/json");
         
         // Attempt Login with given parameters
+        $userType = $_POST["user-type"];
         $email = $_POST["user-email"];
         $password = $_POST["user-password"];
 
@@ -30,7 +31,7 @@
         if (count($result) < 1) {  // account doesn't exist
             echo json_encode([
                 "success" => false, 
-                "message" => "Invalid Email or Password." 
+                "message" => "This account does not exist." 
             ]);
             exit;
         }
@@ -48,13 +49,13 @@
 
         if (!password_verify($password, $account["Password"])) {
             // Increment Login_Attempts
-            $incr_stmt = $pdo->prepare("UPDATE Login SET Login_Attempts = Login_Attempts + 1 WHERE User_ID = ?");
-            $incr_stmt->execute([$account["User_ID"]]);
+            $incrStmt = $pdo->prepare("UPDATE Login SET Login_Attempts = Login_Attempts + 1 WHERE User_ID = ?");
+            $incrStmt->execute([$account["User_ID"]]);
 
             // Lock account if attempts reach a threshold
             if (($account["Login_Attempts"] + 1) >= MAX_LOGIN_ATTEMPTS) {
-                $lock_stmt = $pdo->prepare("UPDATE Login SET Is_Locked = TRUE WHERE User_ID = ?");
-                $lock_stmt->execute([$account["User_ID"]]);
+                $lockStmt = $pdo->prepare("UPDATE Login SET Is_Locked = TRUE WHERE User_ID = ?");
+                $lockStmt->execute([$account["User_ID"]]);
             }
         
             echo json_encode([
@@ -64,12 +65,47 @@
             exit;
         }
 
+        function verifyUserType($subUserTableName, $idColumnName) {
+            global $pdo;
+            global $account;
+
+            $stmt = $pdo->prepare("SELECT * FROM `$subUserTableName` WHERE `$idColumnName` = ?");
+            $stmt->execute([$account["User_ID"]]);
+            if (count($stmt->fetchAll(PDO::FETCH_ASSOC)) < 1) {
+                echo json_encode([
+                    "success" => false,
+                    "message" => "This account is not of type " . $subUserTableName . "."
+                ]);
+                exit;
+            }
+            else return true;
+        }
+
+        // Verify right user type is selected
+        switch ($userType) {
+            case "student":
+                verifyUserType("Student", "Student_ID");
+                break;
+            case "admin":
+                verifyUserType("Admin", "Admin_ID");
+                break;
+            case "faculty":
+                verifyUserType("Faculty", "Faculty_ID");
+                break;
+            default:
+                echo json_encode([
+                    "success" => false,
+                    "message" => "No user type selected."
+                ]);
+                exit;
+        }
+
         $_SESSION["user_id"] = $account["User_ID"];
         $_SESSION["logged_in"] = true;
 
         // Reset login attempts on successful login
-        $reset_stmt = $pdo->prepare("UPDATE Login SET Login_Attempts = 0 WHERE User_ID = ?");
-        $reset_stmt->execute([$account["User_ID"]]);
+        $resetStmt = $pdo->prepare("UPDATE Login SET Login_Attempts = 0 WHERE User_ID = ?");
+        $resetStmt->execute([$account["User_ID"]]);
 
         echo json_encode(["success" => true]);
         exit;
@@ -104,6 +140,13 @@
             <div id="login-error" class="notif-red" hidden></div>
 
             <form id="login-form">
+                <!-- User Selection -->
+                <select name="user" id="user-select">
+                    <option value="student">Student</option>
+                    <option value="admin">Administrator</option>
+                    <option value="faculty">Faculty</option>
+                </select>
+                
                 <!-- Email -->
                 <label for="email">Email</label>
                 <input type="text" id="email" placeholder="Enter email" required>
@@ -127,6 +170,7 @@
             event.preventDefault();
             xhrPostRequest("login.php",
                 {
+                    "user-type": document.getElementById("user-select").value,
                     "user-email": document.getElementById("email").value,
                     "user-password": document.getElementById("password").value
                 },
