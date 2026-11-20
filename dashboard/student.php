@@ -86,47 +86,47 @@ function renderCourseTable($courses) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Student Dashboard</title>
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="../styles.css">
-</head>
-<body>
-    <header class="banner">
-        <div class="logo">Luscid University Portal</div>
-        <nav class="menu">
-            <a href="../account/logout.php">Log Out</a>
-        </nav>
-    </header>
-    <div class="dashboard-container">
-        <!-- Sidebar Navigation -->
-        <aside class="sidebar">
-            <h2>Student Menu</h2>
-            <nav>
-                <ul>
-                    <li><a href="account_settings.php">Account Settings</a></li>
-                    <li><a href="grades.php">View Unofficial Transcript</a></li>
-                    <li><a href="degree_audit.php">View Degree Audit</a></li>
-                    <li><a href="courses.php">Register for Classes</a></li>
-                </ul>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Student Dashboard</title>
+        <link rel="stylesheet" href="student.css">
+        <link rel="stylesheet" href="../styles.css">
+    </head>
+    <body>
+        <header class="banner">
+            <div class="logo">Luscid University Portal</div>
+            <nav class="menu">
+                <a href="../account/logout.php">Log Out</a>
             </nav>
-        </aside>
+        </header>
+        <div class="dashboard-container">
+            <!-- Sidebar Navigation -->
+            <aside class="sidebar">
+                <h2>Student Menu</h2>
+                <nav>
+                    <ul>
+                        <li><a href="account_settings.php">Account Settings</a></li>
+                        <li><a href="grades.php">View Unofficial Transcript</a></li>
+                        <li><a href="degree_audit.php">View Degree Audit</a></li>
+                        <li><a href="courses.php">Register for Classes</a></li>
+                    </ul>
+                </nav>
+            </aside>
 
-        <!-- Main Content Area -->
-        <main class="main-content">
-            <h1 class="welcome-header">Welcome <?= htmlspecialchars($user['First_Name']) ?>, <?= htmlspecialchars($user['Last_Name']) ?></h1>
+            <!-- Main Content Area -->
+            <main class="main-content">
+                <h1 class="welcome-header">Welcome, <?= htmlspecialchars($user['First_Name']) ?> <?= htmlspecialchars($user['Last_Name']) ?></h1>
 
-            <h2 class="section-title">Current Schedule</h2>
-            <?php renderCourseTable($currentCourses); ?>
+                <h2 class="section-title">Current Schedule</h2>
+                <?php renderCourseTable($currentCourses); ?>
 
-            <h2 class="section-title">Past Courses</h2>
-            <?php renderCourseTable($pastCourses); ?>
+                <h2 class="section-title">Past Courses</h2>
+                <?php renderCourseTable($pastCourses); ?>
 
-            <h2 class="section-title">Courses for Next Semester</h2>
-            <?php renderCourseTable($nextCourses); ?>
-        </main>
-    </div>
-</body>
+                <h2 class="section-title">Courses for Next Semester</h2>
+                <?php renderCourseTable($nextCourses); ?>
+            </main>
+        </div>
+    </body>
 </html>
