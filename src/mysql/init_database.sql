@@ -104,10 +104,10 @@ CREATE TABLE Admin (
 
 CREATE TABLE Faculty (
     Faculty_ID INT, -- foreign, primary
-    Office_ID INT NOT NULL,  -- foreign
+    Office_ID INT,  -- foreign
     
     Specialty VARCHAR(40),  -- title of the faculty's area of expertise
-    Faculty_Rank ENUM('Instructor', 'Assistant Professor', 'Associate Professor', 'Full Professor')  NOT NULL,
+    Faculty_Rank ENUM('Instructor', 'Assistant Professor', 'Associate Professor', 'Full Professor'),
     Faculty_Type ENUM('Full-Time', 'Part-Time') NOT NULL,
     
     PRIMARY KEY (Faculty_ID),
