@@ -7,12 +7,22 @@ if (!isset($_SESSION["logged_in"]) || $_SESSION["logged_in"] !== true) {
     exit;
 }
 
-$userID = $_SESSION["user_id"];
+$userID = filter_input(INPUT_GET, 'view_transcript', FILTER_VALIDATE_INT);
+if ($userID === false || $userID === null || $userID <= 0) {
+    http_response_code(400);
+    echo "A valid student ID is required.";
+    exit;
+}
 
 // Fetch User Info
 $userStmt = $pdo->prepare("SELECT First_Name, Last_Name FROM User WHERE User_ID = :user_id");
 $userStmt->execute([':user_id' => $userID]);
 $user = $userStmt->fetch();
+if (!$user) {
+    http_response_code(404);
+    echo "Student not found.";
+    exit;
+}
 
 // Fetch Grades grouped/ordered by Semester
 $sql = "SELECT 
@@ -59,19 +69,6 @@ foreach ($grades as $row) {
         </nav>
     </header>
     <div class="dashboard-container">
-        <!-- <aside class="sidebar">
-            <h2>Student Menu</h2>
-            <nav>
-                <ul>
-                    <li><a href="redirect.php">Dashboard</a></li>
-                    <li><a href="account_settings.php">Account Settings</a></li>
-                    <li><a href="grades.php" class="active">View Unofficial Transcript</a></li>
-                    <li><a href="degree_audit.php">View Degree Audit</a></li>
-                    <li><a href="courses.php">Register for Classes</a></li>
-                </ul>
-            </nav>
-        </aside> -->
-
         <main class="main-content">
             <h1 class="welcome-header">Unofficial Transcript</h1>
             <p style="margin-bottom: 20px;"><strong>Student:</strong> <?= htmlspecialchars($user['First_Name'] . ' ' . $user['Last_Name']) ?></p>

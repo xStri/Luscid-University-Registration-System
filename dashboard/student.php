@@ -31,7 +31,26 @@ function getCoursesBySemesterTimeline($pdo, $studentID, $timelineCondition) {
                 r.Room_No,
                 r.Room_Type,
                 s.Semester_Name,
-                s.Year
+                s.Year,
+                (
+                    SELECT GROUP_CONCAT(d.Week_Day ORDER BY d.Day_ID SEPARATOR ', ')
+                    FROM Time_Slot_Day tsd
+                    JOIN Day d ON tsd.Day_ID = d.Day_ID
+                    WHERE tsd.Time_Slot_ID = cs.Time_Slot_ID
+                ) AS Meeting_Days,
+                (
+                    SELECT GROUP_CONCAT(
+                        CONCAT(
+                            DATE_FORMAT(p.Start_Time, '%h:%i %p'),
+                            ' - ',
+                            DATE_FORMAT(p.End_Time, '%h:%i %p')
+                        )
+                        ORDER BY p.Start_Time SEPARATOR ', '
+                    )
+                    FROM Time_Slot_Period tsp
+                    JOIN Period p ON tsp.Period_ID = p.Period_ID
+                    WHERE tsp.Time_Slot_ID = cs.Time_Slot_ID
+                ) AS Meeting_Periods
             FROM Enrollment e
             JOIN Course_Section cs ON e.CRN = cs.CRN
             JOIN Course c ON cs.Course_ID = c.Course_ID
@@ -66,18 +85,20 @@ function renderCourseTable($courses) {
                 <th>Instructor</th>
                 <th>Room No.</th>
                 <th>Course Type</th>
+                <th>Meeting Times</th>
             </tr>
         </thead>
         <tbody>
             <?php foreach ($courses as $course): ?>
                 <tr>
-                    <td><?= htmlspecialchars($course['CRN']) ?></td>
+                    <td><?= htmlspecialchars(str_pad((string) $course['CRN'], 5, '0', STR_PAD_LEFT)) ?></td>
                     <td><?= htmlspecialchars($course['Section_No']) ?></td>
                     <td><?= htmlspecialchars($course['Course_Name']) ?></td>
                     <td><?= htmlspecialchars($course['Course_Credits']) ?></td>
                     <td><?= htmlspecialchars($course['Inst_Last'] . ', ' . $course['Inst_First']) ?></td>
                     <td><?= htmlspecialchars($course['Room_No']) ?></td>
                     <td><?= htmlspecialchars($course['Room_Type']) ?></td>
+                    <td><?= htmlspecialchars(trim(($course['Meeting_Days'] ?? '') . ' ' . ($course['Meeting_Periods'] ?? '')) ?: 'TBA') ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
@@ -90,7 +111,7 @@ function renderCourseTable($courses) {
     <head>
         <meta charset="UTF-8">
         <title>Student Dashboard</title>
-        <link rel="stylesheet" href="student.css">
+        <link rel="stylesheet" href="styles.css">
         <link rel="stylesheet" href="../styles.css">
     </head>
     <body>
@@ -107,9 +128,9 @@ function renderCourseTable($courses) {
                 <nav>
                     <ul>
                         <li><a href="account_settings.php">Account Settings</a></li>
-                        <li><a href="grades.php">View Unofficial Transcript</a></li>
+                        <li><a href="unofficial_transcript.php?view_transcript=<?= htmlspecialchars((string) $userID, ENT_QUOTES, 'UTF-8') ?>">View Unofficial Transcript</a></li>
                         <li><a href="degree_audit.php">View Degree Audit</a></li>
-                        <li><a href="courses.php">Register for Classes</a></li>
+                        <li><a href="../catalog/course_search.php">Register for Classes</a></li>
                     </ul>
                 </nav>
             </aside>

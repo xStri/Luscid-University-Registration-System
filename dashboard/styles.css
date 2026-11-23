@@ -164,3 +164,32 @@ tr:hover {
     color: #991b1b;
     border: 1px solid #fecaca;
 }
+
+.admin-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+}
+
+.main-content .admin-links > a.admin-card,
+.main-content .admin-links > a.admin-card:visited {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 22px;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    text-decoration: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.main-content .admin-links > a.admin-card:hover,
+.main-content .admin-links > a.admin-card:focus-visible {
+    outline: 2px solid #0ea5e9;
+}
+
+.main-content .admin-links > a.admin-card span {
+    color: #475569;
+    line-height: 1.5;
+}

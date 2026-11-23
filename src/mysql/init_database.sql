@@ -181,17 +181,17 @@ CREATE TABLE Major (  -- Related to Department (many-to-one)
 
 -- MASTER SCHEDULE --
 
-CREATE TABLE Time_Slot (
+CREATE TABLE Time_Slot (  -- Collection of Meeting Times (Days & Periods (Related to Time_Slot_Day & Time_Slot_Period))
 	Time_Slot_ID INT PRIMARY KEY AUTO_INCREMENT
 );
 
-CREATE TABLE Period (
+CREATE TABLE Period (  -- Start & End Time
 	Period_ID INT PRIMARY KEY AUTO_INCREMENT,
     Start_Time TIME,  -- 24-hour time format (00:00:00 -> 23:59:59)
     End_Time TIME  -- 24-hour time format (00:00:00 -> 23:59:59)
 );
 
-CREATE TABLE Day (
+CREATE TABLE Day (  -- Days of the week
 	Day_ID TINYINT PRIMARY KEY AUTO_INCREMENT,
     Week_Day VARCHAR(10) NOT NULL
 );
@@ -214,8 +214,7 @@ CREATE TABLE Time_Slot_Day ( -- Relationship between Day & Time_Slot
     FOREIGN KEY (Time_Slot_ID) REFERENCES Time_Slot(Time_Slot_ID)
 );
 
-INSERT INTO Day(WEEK_DAY) VALUES 
-	('Monday'), ('Tuesday'), ('Wednesday'), ('Thursday'), ('Friday'), ('Saturday');
+INSERT INTO Day(Week_Day) VALUES ('Monday'), ('Tuesday'), ('Wednesday'), ('Thursday'), ('Friday'), ('Saturday');
 
 
 CREATE TABLE Semester (
@@ -301,11 +300,13 @@ CREATE TABLE Course_Section ( -- Related to Course (many-to-one)
     Instructor_ID INT NOT NULL,  -- foreign
     Lecture_ID INT NOT NULL,  -- foreign
     Semester_ID SMALLINT NOT NULL,  -- foreign
+    Time_Slot_ID INT NOT NULL, -- foreign
     
     FOREIGN KEY (Course_ID) REFERENCES Course(Course_ID),
     FOREIGN KEY (Instructor_ID) REFERENCES Faculty(Faculty_ID),
     FOREIGN KEY (Lecture_ID) REFERENCES Room(Room_ID),
-    FOREIGN KEY (Semester_ID) REFERENCES Semester(Semester_ID)
+    FOREIGN KEY (Semester_ID) REFERENCES Semester(Semester_ID),
+    FOREIGN KEY (Time_Slot_ID) REFERENCES Time_Slot(Time_Slot_ID)
 );
 
 
@@ -344,19 +345,22 @@ CREATE TABLE Faculty_Department (  -- Relationship between Faculty & Department
     FOREIGN KEY (Dept_ID) REFERENCES Department(Dept_ID)
 );
 
+
 CREATE TABLE Student_Major (  -- Relationship between Student & Major (many-to-many; one student can have multiple majors)
 	Student_ID INT,  -- foreign, primary
     Major_ID INT,  -- foreign, primary
+
+    Program_Type ENUM('Major', 'Minor') NOT NULL DEFAULT 'Major';
 	
     PRIMARY KEY (Student_ID, Major_ID),
     FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
     FOREIGN KEY (Major_ID) REFERENCES Major(Major_ID)
-); 
+);
 
--- Add support for both majors and minors
-ALTER TABLE Student_Major
-ADD COLUMN Program_Type ENUM('Major', 'Minor')
-NOT NULL DEFAULT 'Major';
+
+-- The existence of entries in the below history tables imply that the associated student or faculty member is 
+-- currently no longer active in the course section referenced by CRN. (and should thus be omitted from current roster displays, 
+-- but still viewable in certain other situations.)
 
 CREATE TABLE Student_History (  -- Relationship between Student & Course_Section (many-to-many)
 	Student_ID INT,  -- foreign, primary

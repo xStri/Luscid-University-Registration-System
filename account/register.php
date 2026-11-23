@@ -32,17 +32,17 @@
                     VALUES (?, 'Full-Time', 'Active Student')
                 ");  // ^ Student Defaults
                 break;
-            case "admin":
-                $userSubtypeStmt = $pdo->prepare("INSERT INTO Admin 
-                    (Admin_ID, Security_Level) 
-                    VALUES (?, 1)
-                ");  // ^ Admin Defaults
-                break;
             case "faculty":
                 $userSubtypeStmt = $pdo->prepare("INSERT INTO Faculty 
                     (Faculty_ID, Faculty_Type) 
                     VALUES (?, 'Full-Time')
                 ");  // ^ Faculty Defaults
+                break;
+            case "admin":
+                $userSubtypeStmt = $pdo->prepare("INSERT INTO Admin 
+                    (Admin_ID, Security_Level) 
+                    VALUES (?, 1)
+                ");  // ^ Admin Defaults
                 break;
             default:
                 echo json_encode([
@@ -166,9 +166,10 @@
 
         <div class="modal screen-center" style="margin-top: 300px;">
             <h1>Account Registration</h1>
-            <div id="register-error" class="notif-red" hidden></div>
-
+            
             <form id="register-form">
+                <div id="register-error" class="notif-red" hidden></div>
+                
                 <label>Account Type
                     <select name="user" id="user-select">
                         <option value="student">Student</option>

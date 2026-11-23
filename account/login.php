@@ -82,15 +82,19 @@
         }
 
         // Verify right user type is selected
+        $dashboardRedirectType = null;
         switch ($userType) {
             case "student":
                 verifyUserType("Student", "Student_ID");
-                break;
-            case "admin":
-                verifyUserType("Admin", "Admin_ID");
+                $dashboardRedirectType = 'student.php';
                 break;
             case "faculty":
                 verifyUserType("Faculty", "Faculty_ID");
+                $dashboardRedirectType = 'faculty.php';
+                break;
+            case "admin":
+                verifyUserType("Admin", "Admin_ID");
+                $dashboardRedirectType = 'admin.php';
                 break;
             default:
                 echo json_encode([
@@ -107,7 +111,7 @@
         $resetStmt = $pdo->prepare("UPDATE Login SET Login_Attempts = 0 WHERE User_ID = ?");
         $resetStmt->execute([$account["User_ID"]]);
 
-        echo json_encode(["success" => true]);
+        echo json_encode(["success" => true, "dashboardRedirect" => $dashboardRedirectType]);
         exit;
     }
 ?>
@@ -120,7 +124,7 @@
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        <title>College Portal - Login</title>
+        <title>Login | Luscid University</title>
 
         <link rel="stylesheet" href="../styles.css">
     </head>
@@ -176,7 +180,7 @@
                 },
                 (responseObj) => {
                     if (responseObj.success) {
-                        window.location.href = "../dashboard/student.php";
+                        window.location.href = "../dashboard/" + responseObj.dashboardRedirect;
                     } else {
                         var errNotif = document.getElementById("login-error")
                         errNotif.hidden = false;
