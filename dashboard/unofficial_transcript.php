@@ -27,6 +27,10 @@ if (!$viewerRole || (!$viewerRole['Is_Faculty'] && !$viewerRole['Is_Admin'] && !
     echo 'Access denied.';
     exit;
 }
+$isAdmin = (bool)$viewerRole['Is_Admin'];
+if ($isAdmin && empty($_SESSION['transcript_csrf'])) {
+    $_SESSION['transcript_csrf'] = bin2hex(random_bytes(32));
+}
 
 $studentId = filter_input(INPUT_GET, 'view_transcript', FILTER_VALIDATE_INT);
 if ($studentId === false || $studentId === null || $studentId <= 0) {
@@ -53,6 +57,66 @@ if (!$user) {
     echo "Student not found.";
     exit;
 }
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    if (!$isAdmin) {
+        http_response_code(403);
+        echo 'Only administrators can modify grades.';
+        exit;
+    }
+
+    $token = $_POST['csrf_token'] ?? null;
+    $action = $_POST['action'] ?? null;
+    $crnInput = $_POST['crn'] ?? null;
+    $crn = (is_string($crnInput) || is_int($crnInput))
+        ? filter_var($crnInput, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+        : false;
+    $gradeInput = $_POST['grade'] ?? null;
+    if (!is_string($token) || !hash_equals($_SESSION['transcript_csrf'], $token)) {
+        http_response_code(400);
+        exit('Invalid request token. Reload the transcript and try again.');
+    }
+    if ($action !== 'update_grade' || $crn === false || !is_string($gradeInput) || strlen(trim($gradeInput)) > 15) {
+        $_SESSION['transcript_flash'] = ['type' => 'error', 'message' => 'Enter a grade no longer than 15 characters.'];
+    } else {
+        $grade = trim($gradeInput);
+        try {
+            $pdo->beginTransaction();
+            $enrollmentStmt = $pdo->prepare(
+                'SELECT CRN FROM Enrollment
+                 WHERE Student_ID=:student_id AND CRN=:crn FOR UPDATE'
+            );
+            $enrollmentStmt->execute([':student_id' => $studentId, ':crn' => $crn]);
+            if (!$enrollmentStmt->fetchColumn()) {
+                $pdo->rollBack();
+                $_SESSION['transcript_flash'] = ['type' => 'error', 'message' => 'The enrollment was not found for this student.'];
+            } else {
+                $updateGradeStmt = $pdo->prepare(
+                    'UPDATE Enrollment SET Grade=:grade WHERE Student_ID=:student_id AND CRN=:crn'
+                );
+                $updateGradeStmt->execute([
+                    ':grade' => $grade === '' ? null : $grade,
+                    ':student_id' => $studentId,
+                    ':crn' => $crn,
+                ]);
+                $pdo->commit();
+                $_SESSION['transcript_flash'] = ['type' => 'success', 'message' => 'Grade updated.'];
+            }
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log($e->getMessage());
+            $_SESSION['transcript_flash'] = ['type' => 'error', 'message' => 'The grade could not be updated.'];
+        }
+    }
+
+    header('Location: unofficial_transcript.php?view_transcript=' . (int)$studentId);
+    exit;
+}
+
+$transcriptFlash = $_SESSION['transcript_flash'] ?? null;
+unset($_SESSION['transcript_flash']);
 
 // Fetch Grades grouped/ordered by Semester
 $sql = "SELECT 
@@ -102,6 +166,9 @@ foreach ($grades as $row) {
         <main class="main-content">
             <h1 class="welcome-header">Unofficial Transcript</h1>
             <p style="margin-bottom: 20px;"><strong>Student:</strong> <?= htmlspecialchars($user['First_Name'] . ' ' . $user['Last_Name']) ?></p>
+            <?php if ($transcriptFlash): ?>
+                <p class="transcript-message transcript-message-<?= htmlspecialchars($transcriptFlash['type'], ENT_QUOTES, 'UTF-8') ?>" role="status"><?= htmlspecialchars($transcriptFlash['message'], ENT_QUOTES, 'UTF-8') ?></p>
+            <?php endif; ?>
 
             <?php if (empty($transcript)): ?>
                 <p>No grade records available.</p>
@@ -125,7 +192,20 @@ foreach ($grades as $row) {
                                     <td><?= htmlspecialchars($course['Section_No']) ?></td>
                                     <td><?= htmlspecialchars($course['Course_Name']) ?></td>
                                     <td><?= htmlspecialchars($course['Course_Credits']) ?></td>
-                                    <td><strong><?= htmlspecialchars($course['Grade'] ?? 'N/A') ?></strong></td>
+                                    <td>
+                                        <?php if ($isAdmin): ?>
+                                            <form method="post" class="transcript-grade-form" action="unofficial_transcript.php?view_transcript=<?= (int)$studentId ?>">
+                                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['transcript_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <input type="hidden" name="action" value="update_grade">
+                                                <input type="hidden" name="crn" value="<?= htmlspecialchars((string)$course['CRN'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <label class="sr-only" for="grade-<?= htmlspecialchars((string)$course['CRN'], ENT_QUOTES, 'UTF-8') ?>">Grade for <?= htmlspecialchars($course['Course_Name'], ENT_QUOTES, 'UTF-8') ?></label>
+                                                <input id="grade-<?= htmlspecialchars((string)$course['CRN'], ENT_QUOTES, 'UTF-8') ?>" name="grade" maxlength="15" value="<?= htmlspecialchars($course['Grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                                <button type="submit">Save</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <strong><?= htmlspecialchars($course['Grade'] ?? 'N/A', ENT_QUOTES, 'UTF-8') ?></strong>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
