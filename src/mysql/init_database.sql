@@ -321,6 +321,16 @@ CREATE TABLE Enrollment (  -- Relationship between Student & Course Section
     FOREIGN KEY (CRN) REFERENCES Course_Section(CRN)
 );
 
+CREATE TABLE Waitlist (
+    Student_ID INT NOT NULL,
+    CRN INT NOT NULL,
+    Joined_At TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (Student_ID, CRN),
+    FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
+    FOREIGN KEY (CRN) REFERENCES Course_Section(CRN)
+);
+
 
 -- RELATIONSHIPS --
 
@@ -350,7 +360,7 @@ CREATE TABLE Student_Major (  -- Relationship between Student & Major (many-to-m
 	Student_ID INT,  -- foreign, primary
     Major_ID INT,  -- foreign, primary
 
-    Program_Type ENUM('Major', 'Minor') NOT NULL DEFAULT 'Major';
+    Program_Type ENUM('Major', 'Minor') NOT NULL DEFAULT 'Major',
 	
     PRIMARY KEY (Student_ID, Major_ID),
     FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),

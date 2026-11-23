@@ -1,22 +1,52 @@
 <?php
 session_start();
-require_once '../db.php';
+require_once __DIR__ . '/../db.php';
 
-if (!isset($_SESSION["logged_in"]) || $_SESSION["logged_in"] !== true) {
-    header("Location: index.html");
+if (!isset($_SESSION['logged_in'], $_SESSION['user_id']) || $_SESSION['logged_in'] !== true) {
+    header('Location: ../account/login.php');
     exit;
 }
 
-$userID = filter_input(INPUT_GET, 'view_transcript', FILTER_VALIDATE_INT);
-if ($userID === false || $userID === null || $userID <= 0) {
+$viewerId = filter_var($_SESSION['user_id'], FILTER_VALIDATE_INT);
+if ($viewerId === false || $viewerId === null || $viewerId <= 0) {
+    http_response_code(403);
+    echo 'Access denied.';
+    exit;
+}
+
+$roleStmt = $pdo->prepare(
+    'SELECT
+        EXISTS(SELECT 1 FROM Faculty WHERE Faculty_ID=?) AS Is_Faculty,
+        EXISTS(SELECT 1 FROM Admin WHERE Admin_ID=?) AS Is_Admin,
+        EXISTS(SELECT 1 FROM Student WHERE Student_ID=?) AS Is_Student'
+);
+$roleStmt->execute([$viewerId, $viewerId, $viewerId]);
+$viewerRole = $roleStmt->fetch();
+if (!$viewerRole || (!$viewerRole['Is_Faculty'] && !$viewerRole['Is_Admin'] && !$viewerRole['Is_Student'])) {
+    http_response_code(403);
+    echo 'Access denied.';
+    exit;
+}
+
+$studentId = filter_input(INPUT_GET, 'view_transcript', FILTER_VALIDATE_INT);
+if ($studentId === false || $studentId === null || $studentId <= 0) {
     http_response_code(400);
     echo "A valid student ID is required.";
     exit;
 }
 
-// Fetch User Info
-$userStmt = $pdo->prepare("SELECT First_Name, Last_Name FROM User WHERE User_ID = :user_id");
-$userStmt->execute([':user_id' => $userID]);
+if (!$viewerRole['Is_Faculty'] && !$viewerRole['Is_Admin'] && (int)$viewerId !== (int)$studentId) {
+    http_response_code(403);
+    echo 'You are not allowed to view another student\'s transcript.';
+    exit;
+}
+
+$userStmt = $pdo->prepare(
+    'SELECT u.First_Name,u.Last_Name
+     FROM Student s JOIN User u ON u.User_ID=s.Student_ID
+     WHERE s.Student_ID=:student_id'
+);
+$userStmt->execute([':student_id' => $studentId]);
 $user = $userStmt->fetch();
 if (!$user) {
     http_response_code(404);
@@ -42,7 +72,7 @@ $sql = "SELECT
         ORDER BY s.Start_Date DESC, c.Course_Name ASC";
 
 $stmt = $pdo->prepare($sql);
-$stmt->execute([':student_id' => $userID]);
+$stmt->execute([':student_id' => $studentId]);
 $grades = $stmt->fetchAll();
 
 // Group grades by semester
@@ -57,7 +87,7 @@ foreach ($grades as $row) {
 <head>
     <meta charset="UTF-8">
     <title>Unofficial Transcript</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="dashboard.css">
     <link rel="stylesheet" href="../styles.css">
 </head>
 <body>

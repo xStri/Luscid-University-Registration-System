@@ -9,7 +9,7 @@ $admin = requireAdmin($pdo);
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Administrator Dashboard</title>
     <link rel="stylesheet" href="../styles.css">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
     <header class="banner">

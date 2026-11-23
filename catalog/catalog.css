@@ -139,6 +139,15 @@ header p {
     background-color: #cbd5e1;
 }
 
+.btn-danger {
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+.btn-danger:hover {
+    background-color: #fecaca;
+}
+
 .results-meta {
     margin-bottom: 0.75rem;
     font-size: 0.9rem;
@@ -215,4 +224,95 @@ tr:hover td {
     text-align: center;
     padding: 3rem 1rem;
     color: var(--muted);
+}
+
+.course-flash {
+    width: 90%;
+    margin: 0 auto 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+}
+
+.course-details-trigger {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--primary);
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+
+.course-details-trigger:hover,
+.course-details-trigger:focus-visible {
+    color: var(--primary-hover);
+    text-decoration: underline;
+}
+
+.course-modal {
+    width: min(90vw, 38rem);
+    max-height: 85vh;
+    margin: auto;
+    padding: 1.5rem;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 10px;
+    color: var(--text);
+    background: var(--surface);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.course-modal::backdrop {
+    background: rgba(15, 23, 42, 0.58);
+}
+
+.course-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.course-modal-header h2 {
+    color: var(--primary);
+    font-size: 1.35rem;
+}
+
+.course-modal-close {
+    flex: 0 0 auto;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: var(--text);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.course-modal-close:hover {
+    background: #cbd5e1;
+}
+
+.course-modal-content {
+    display: grid;
+    gap: 0.85rem;
+    line-height: 1.5;
+}
+
+.course-modal-content strong {
+    color: var(--text);
+}
+
+.registration-form {
+    margin-top: 0.75rem;
+}
+
+.registration-status {
+    color: var(--success-text);
+    font-weight: 600;
 }
