@@ -17,6 +17,26 @@ function courseSearchInt($value)
     return $result === false || $result === null ? '' : $result;
 }
 
+function courseSearchCrn($value)
+{
+    if (is_array($value) || (!is_string($value) && !is_int($value))) {
+        return '';
+    }
+
+    $value = (string)$value;
+    if ($value === '' || !preg_match('/^\d+$/D', $value)) {
+        return '';
+    }
+
+    $normalized = ltrim($value, '0');
+    $result = filter_var(
+        $normalized === '' ? '0' : $normalized,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 0, 'max_range' => 2147483647]]
+    );
+    return $result === false ? '' : $result;
+}
+
 function courseSearchGradeMeetsMinimum($grade, $minimum): bool
 {
     $grade = strtoupper(trim((string)$grade));
@@ -312,7 +332,8 @@ if (!$semesterWasSpecified) {
     $semesterId = $currentSemester === false ? '' : (int)$currentSemester;
 }
 $deptId = courseSearchInt($_GET['dept_id'] ?? null);
-$crn = courseSearchInt($_GET['crn'] ?? null);
+$crn = courseSearchCrn($_GET['crn'] ?? null);
+$crnFieldValue = $crn === '' ? '' : str_pad((string)$crn, 5, '0', STR_PAD_LEFT);
 $courseName = isset($_GET['course_name']) && !is_array($_GET['course_name']) ? trim($_GET['course_name']) : '';
 $courseType = isset($_GET['course_type']) && !is_array($_GET['course_type']) ? $_GET['course_type'] : '';
 $openOnly = isset($_GET['open_only']) && !is_array($_GET['open_only']);
@@ -472,7 +493,7 @@ if ($courses) {
                     </div>
                     <div class="form-group">
                         <label for="crn">CRN</label>
-                        <input type="number" name="crn" id="crn" placeholder="e.g. 1042" value="<?= courseSearchEscape($crn) ?>">
+                        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" name="crn" id="crn" placeholder="e.g. 01042" value="<?= courseSearchEscape($crnFieldValue) ?>">
                     </div>
                     <div class="form-group">
                         <label for="course_name">Course Name / Keyword</label>
