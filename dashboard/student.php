@@ -181,6 +181,16 @@ $advisorsStmt = $pdo->prepare(
 $advisorsStmt->execute([':student_id' => $userID]);
 $advisors = $advisorsStmt->fetchAll();
 
+$studentHoldsStmt = $pdo->prepare(
+    'SELECT ht.Hold_Type,ht.Hold_Description,sh.Date_Given
+     FROM Student_Hold sh
+     JOIN Hold_Type ht ON ht.Hold_Type_ID=sh.Hold_ID
+     WHERE sh.Student_ID=:student_id
+     ORDER BY sh.Date_Given DESC,ht.Hold_Type'
+);
+$studentHoldsStmt->execute([':student_id' => $userID]);
+$studentHolds = $studentHoldsStmt->fetchAll();
+
 $waitlistStmt = $pdo->prepare(
     'SELECT w.CRN,w.Joined_At,cs.Section_No,c.Course_Name,s.Semester_Name,s.Year,
         d.Dept_Name,
@@ -369,6 +379,7 @@ function renderCourseTable($courses) {
                         <li><a href="unofficial_transcript.php?view_transcript=<?= htmlspecialchars((string) $userID, ENT_QUOTES, 'UTF-8') ?>">View Unofficial Transcript</a></li>
                         <li><a href="degree_audit.php?view_audit=<?= htmlspecialchars((string) $userID, ENT_QUOTES, 'UTF-8') ?>">View Degree Audit</a></li>
                         <li><a href="../catalog/course_search.php">Register for Classes</a></li>
+                        <li><a href="#holds">Holds</a></li>
                     </ul>
                 </nav>
             </aside>
@@ -395,6 +406,36 @@ function renderCourseTable($courses) {
                                     <p><strong>Office:</strong> <?= studentEscape($office ?: 'Not available') ?></p>
                                 </article>
                             <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </section>
+
+                <section id="holds" class="student-dashboard-panel">
+                    <h2 class="section-title">Holds</h2>
+                    <?php if (!$studentHolds): ?>
+                        <p class="student-empty">There are no holds on your account.</p>
+                    <?php else: ?>
+                        <div class="student-table-wrap">
+                            <table>
+                                <thead>
+                                    <tr><th>Hold</th><th>Description</th><th>Date Added</th></tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($studentHolds as $hold): ?>
+                                        <tr>
+                                            <td><?= studentEscape($hold['Hold_Type']) ?></td>
+                                            <td><?= studentEscape($hold['Hold_Description'] ?: 'No description available.') ?></td>
+                                            <td>
+                                                <?= studentEscape(
+                                                    $hold['Date_Given']
+                                                        ? date('M j, Y', strtotime($hold['Date_Given']))
+                                                        : 'Not recorded'
+                                                ) ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
                         </div>
                     <?php endif; ?>
                 </section>
