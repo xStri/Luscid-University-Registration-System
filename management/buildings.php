@@ -96,7 +96,7 @@ $flash = getAdminFlash();
 <!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Building &amp; Room Management</title>
-<link rel="stylesheet" href="../dashboard/styles.css"><link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="management.css"></head>
+<link rel="stylesheet" href="../dashboard/dashboard.css"><link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="management.css"></head>
 <body>
 <header class="banner"><div class="logo">Luscid University Portal</div><nav class="menu"><a href="../dashboard/admin.php">Dashboard</a><a href="../account/logout.php">Log Out</a></nav></header>
 <main class="management-page">
