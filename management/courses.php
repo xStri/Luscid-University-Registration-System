@@ -99,6 +99,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':manager' => $manager !== '' ? $manager : null,
             ]);
             setAdminFlash('success', 'Department added.');
+        } elseif ($action === 'add_major') {
+            $nameInput = $_POST['major_name'] ?? '';
+            $departmentInput = $_POST['major_dept_id'] ?? null;
+            $creditsInput = $_POST['credits_required'] ?? '';
+            if (!is_string($nameInput) || (!is_string($departmentInput) && !is_int($departmentInput)) ||
+                (!is_string($creditsInput) && !is_int($creditsInput))) {
+                throw new RuntimeException('Enter a valid major name, department, and credit requirement.');
+            }
+            $name = trim($nameInput);
+            $departmentId = positiveInt($departmentInput);
+            $credits = null;
+            if ($creditsInput !== '') {
+                $credits = filter_var($creditsInput, FILTER_VALIDATE_INT);
+            }
+            if ($name === '' || strlen($name) > 100 || !$departmentId ||
+                ($creditsInput !== '' && ($credits === false || $credits < 1 || $credits > 32767))) {
+                throw new RuntimeException('Enter a major name (100 characters or fewer), choose a department, and provide optional credits from 1 to 32767.');
+            }
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM Department WHERE Dept_ID=:id');
+            $stmt->execute([':id' => $departmentId]);
+            if (!(int)$stmt->fetchColumn()) {
+                throw new RuntimeException('Choose an existing department for this major.');
+            }
+            $stmt = $pdo->prepare(
+                'INSERT INTO Major (Dept_ID,Major_Name,Num_Credits_Required)
+                 VALUES (:department_id,:name,:credits)'
+            );
+            $stmt->execute([
+                ':department_id' => $departmentId,
+                ':name' => $name,
+                ':credits' => $credits,
+            ]);
+            setAdminFlash('success', 'Major added.');
         } elseif ($action === 'add_course' || $action === 'update_course') {
             [$departmentId, $name, $description, $credits, $type] = courseValues($_POST);
             if ($action === 'add_course') {
@@ -395,6 +428,21 @@ $flash = getAdminFlash();
                 <label>Department manager<input name="dept_manager" maxlength="100"></label>
             </div><button class="btn-submit">Add department</button>
         </form><?php endif; ?>
+    </section>
+    <section class="form-card">
+        <h2 class="section-title">Add major</h2>
+        <?php if (!$departments): ?><p>Add a department before creating a major.</p><?php else: ?>
+        <form method="post" onsubmit="return confirm('Add this major?');">
+            <input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>">
+            <input type="hidden" name="action" value="add_major">
+            <div class="form-grid">
+                <label>Major name<input name="major_name" maxlength="100" required></label>
+                <label>Department<select name="major_dept_id" required><option value="">Choose department</option><?php foreach ($departments as $department): ?><option value="<?= h($department['Dept_ID']) ?>"><?= h($department['Dept_Name']) ?></option><?php endforeach; ?></select></label>
+                <label>Credits required (optional)<input type="number" name="credits_required" min="1" max="32767"></label>
+            </div>
+            <button class="btn-submit" type="submit">Add major</button>
+        </form>
+        <?php endif; ?>
     </section>
     <section class="form-card">
         <h2 class="section-title">Add course</h2>
