@@ -109,13 +109,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $type = $_POST['faculty_type'] ?? '';
                 $rank = $_POST['faculty_rank'] ?? '';
                 $specialty = trim($_POST['specialty'] ?? '');
+                $officeValue = $_POST['office_id'] ?? '';
+                if (!is_string($officeValue) && !is_int($officeValue)) {
+                    throw new RuntimeException('Choose a valid office.');
+                }
+                $officeId = $officeValue === '' ? null : positiveInt($officeValue);
                 if (!in_array($type, ['Full-Time', 'Part-Time'], true) ||
                     !in_array($rank, ['', 'Instructor', 'Assistant Professor', 'Associate Professor', 'Full Professor'], true) ||
-                    strlen($specialty) > 40) {
-                    throw new RuntimeException('Select valid faculty details; specialty must be 40 characters or fewer.');
+                    strlen($specialty) > 40 || ($officeValue !== '' && !$officeId)) {
+                    throw new RuntimeException('Select valid faculty details and office; specialty must be 40 characters or fewer.');
                 }
-                $stmt = $pdo->prepare('UPDATE Faculty SET Faculty_Type=:type, Faculty_Rank=:rank, Specialty=:specialty WHERE Faculty_ID=:id');
-                $stmt->execute([':type' => $type, ':rank' => $rank ?: null, ':specialty' => $specialty ?: null, ':id' => $id]);
+                if ($officeId) {
+                    $stmt = $pdo->prepare('SELECT COUNT(*) FROM Office WHERE Office_ID=:id');
+                    $stmt->execute([':id' => $officeId]);
+                    if (!(int) $stmt->fetchColumn()) {
+                        throw new RuntimeException('Choose an existing office.');
+                    }
+                }
+                $stmt = $pdo->prepare('UPDATE Faculty SET Faculty_Type=:type, Faculty_Rank=:rank, Specialty=:specialty, Office_ID=:office WHERE Faculty_ID=:id');
+                $stmt->execute([
+                    ':type' => $type,
+                    ':rank' => $rank ?: null,
+                    ':specialty' => $specialty ?: null,
+                    ':office' => $officeId,
+                    ':id' => $id,
+                ]);
             }
             $pdo->commit();
             setAdminFlash('success', 'User details updated.');
@@ -245,6 +263,13 @@ $stmt = $pdo->prepare('SELECT u.User_ID,u.First_Name,u.Middle_Name,u.Last_Name,u
 $stmt->execute($params);
 $users = $stmt->fetchAll();
 $admins = $pdo->query('SELECT a.Admin_ID,a.Security_Level,u.First_Name,u.Last_Name FROM Admin a JOIN User u ON u.User_ID=a.Admin_ID ORDER BY a.Security_Level DESC,u.Last_Name,u.First_Name')->fetchAll();
+$officeOptions = $pdo->query(
+    'SELECT o.Office_ID,r.Room_No,b.Bldg_Name
+     FROM Office o
+     JOIN Room r ON r.Room_ID=o.Office_ID
+     JOIN Building b ON b.Bldg_ID=r.Bldg_ID
+     ORDER BY b.Bldg_Name,r.Room_No'
+)->fetchAll();
 
 $selectedId = positiveInt($_GET['user_id'] ?? null);
 $selected = null;
@@ -253,7 +278,7 @@ if ($selectedId) {
     $stmt = $pdo->prepare(
         'SELECT u.*,l.Email,s.Student_ID,s.Student_Type,s.Student_Status,
                 ug.Student_Year AS Undergraduate_Year,g.Student_Year AS Graduate_Year,g.Program_Type,
-                f.Faculty_ID,f.Faculty_Type,f.Faculty_Rank,f.Specialty
+                f.Faculty_ID,f.Faculty_Type,f.Faculty_Rank,f.Specialty,f.Office_ID
          FROM User u JOIN Login l ON l.User_ID=u.User_ID
          LEFT JOIN Student s ON s.Student_ID=u.User_ID
          LEFT JOIN Undergraduate ug ON ug.Student_ID=u.User_ID
@@ -354,11 +379,15 @@ $flash = getAdminFlash();
             <label>Employment type<select name="faculty_type" required><?php foreach (['Full-Time','Part-Time'] as $option): ?><option <?= $selected['Faculty_Type'] === $option ? 'selected' : '' ?>><?= h($option) ?></option><?php endforeach; ?></select></label>
             <label>Rank<select name="faculty_rank"><option value="">Not specified</option><?php foreach (['Instructor','Assistant Professor','Associate Professor','Full Professor'] as $option): ?><option <?= $selected['Faculty_Rank'] === $option ? 'selected' : '' ?>><?= h($option) ?></option><?php endforeach; ?></select></label>
             <label>Specialty<input name="specialty" maxlength="40" value="<?= h($selected['Specialty']) ?>"></label>
+            <label>Office<select name="office_id"><option value="">Not assigned</option><?php foreach ($officeOptions as $office): ?><option value="<?= h($office['Office_ID']) ?>" <?= (int)$selected['Office_ID'] === (int)$office['Office_ID'] ? 'selected' : '' ?>><?= h($office['Bldg_Name'] . ' ' . $office['Room_No']) ?></option><?php endforeach; ?></select></label>
         </div>
         <?php endif; ?><button class="btn-submit">Save user details</button>
     </form>
 
     <?php if ($selected['Student_ID']): ?>
+    <section class="dialog-section">
+        <a class="button-link" href="../dashboard/unofficial_transcript.php?view_transcript=<?= h($selectedId) ?>" target="_blank" rel="noopener">View unofficial transcript</a>
+    </section>
     <section class="dialog-section"><h3>Advisors</h3>
         <?php foreach ($advisors as $advisor): ?><div class="management-row"><span><?= h($advisor['First_Name'] . ' ' . $advisor['Last_Name']) ?> (ID <?= h($advisor['Faculty_ID']) ?>)</span><form method="post"><input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>"><input type="hidden" name="action" value="remove_advisor"><input type="hidden" name="student_id" value="<?= h($selectedId) ?>"><input type="hidden" name="faculty_id" value="<?= h($advisor['Faculty_ID']) ?>"><input type="hidden" name="return_user_id" value="<?= h($selectedId) ?>"><button class="button-link danger">Remove</button></form></div><?php endforeach; ?>
         <form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>"><input type="hidden" name="action" value="assign_advisor"><input type="hidden" name="student_id" value="<?= h($selectedId) ?>"><input type="hidden" name="return_user_id" value="<?= h($selectedId) ?>"><label>Assign faculty advisor<select name="faculty_id" required><option value="">Choose faculty</option><?php foreach ($facultyList as $faculty): ?><option value="<?= h($faculty['Faculty_ID']) ?>"><?= h($faculty['Last_Name'] . ', ' . $faculty['First_Name'] . ' (ID ' . $faculty['Faculty_ID'] . ')') ?></option><?php endforeach; ?></select></label><button class="btn-submit">Assign</button></form>
