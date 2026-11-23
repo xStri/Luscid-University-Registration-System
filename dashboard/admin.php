@@ -35,7 +35,11 @@ $admin = requireAdmin($pdo);
                 </a>
                 <a class="admin-card" href="../management/courses.php">
                     <strong>Course Management</strong>
-                    <span>Manage semesters, courses, prerequisites, and course sections.</span>
+                    <span>Manage semesters, courses, prerequisites, major requirements, and course sections.</span>
+                </a>
+                <a class="admin-card" href="../management/departments.php">
+                    <strong>Departments &amp; Majors</strong>
+                    <span>Manage departments and majors, and review majors by department.</span>
                 </a>
                 <a class="admin-card" href="../management/buildings.php">
                     <strong>Building &amp; Room Management</strong>

@@ -61,84 +61,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare('INSERT INTO Semester (Semester_Name,Year,Start_Date,End_Date) VALUES (:name,:year,:start,:end)');
             $stmt->execute([':name' => $name, ':year' => $year, ':start' => $start, ':end' => $end]);
             setAdminFlash('success', 'Semester added.');
-        } elseif ($action === 'add_department') {
-            $name = trim($_POST['department_name'] ?? '');
-            $chairId = positiveInt($_POST['chair_id'] ?? null);
-            $officeId = positiveInt($_POST['office_id'] ?? null);
-            $email = strtolower(trim($_POST['email'] ?? ''));
-            $phone = trim($_POST['phone_no'] ?? '');
-            $manager = trim($_POST['dept_manager'] ?? '');
-            $invalidEmail = false;
-            if ($email !== '') {
-                $invalidEmail = !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 127;
-            }
-            if ($name === '' || strlen($name) > 100 || !$chairId || !$officeId ||
-                $invalidEmail || strlen($phone) > 20 || strlen($manager) > 100) {
-                throw new RuntimeException('Enter a department name, chair, and office. Optional email, phone, and manager details must fit their field limits.');
-            }
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM Faculty WHERE Faculty_ID=:id');
-            $stmt->execute([':id' => $chairId]);
-            if (!(int) $stmt->fetchColumn()) {
-                throw new RuntimeException('Choose an existing faculty member as department chair.');
-            }
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM Office WHERE Office_ID=:id');
-            $stmt->execute([':id' => $officeId]);
-            if (!(int) $stmt->fetchColumn()) {
-                throw new RuntimeException('Choose an existing office for the department.');
-            }
-            $stmt = $pdo->prepare(
-                'INSERT INTO Department (Dept_Name,Chair_ID,Email,Phone_No,Office_ID,Dept_Manager)
-                 VALUES (:name,:chair,:email,:phone,:office,:manager)'
-            );
-            $stmt->execute([
-                ':name' => $name,
-                ':chair' => $chairId,
-                ':email' => $email !== '' ? $email : null,
-                ':phone' => $phone !== '' ? $phone : null,
-                ':office' => $officeId,
-                ':manager' => $manager !== '' ? $manager : null,
-            ]);
-            setAdminFlash('success', 'Department added.');
-        } elseif ($action === 'add_major') {
-            $nameInput = $_POST['major_name'] ?? '';
-            $departmentInput = $_POST['major_dept_id'] ?? null;
-            $creditsInput = $_POST['credits_required'] ?? '';
-            if (!is_string($nameInput) || (!is_string($departmentInput) && !is_int($departmentInput)) ||
-                (!is_string($creditsInput) && !is_int($creditsInput))) {
-                throw new RuntimeException('Enter a valid major name, department, and credit requirement.');
-            }
-            $name = trim($nameInput);
-            $departmentId = positiveInt($departmentInput);
-            $credits = null;
-            if ($creditsInput !== '') {
-                $credits = filter_var($creditsInput, FILTER_VALIDATE_INT);
-            }
-            if ($name === '' || strlen($name) > 100 || !$departmentId ||
-                ($creditsInput !== '' && ($credits === false || $credits < 1 || $credits > 32767))) {
-                throw new RuntimeException('Enter a major name (100 characters or fewer), choose a department, and provide optional credits from 1 to 32767.');
-            }
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM Department WHERE Dept_ID=:id');
-            $stmt->execute([':id' => $departmentId]);
-            if (!(int)$stmt->fetchColumn()) {
-                throw new RuntimeException('Choose an existing department for this major.');
-            }
-            $stmt = $pdo->prepare(
-                'INSERT INTO Major (Dept_ID,Major_Name,Num_Credits_Required)
-                 VALUES (:department_id,:name,:credits)'
-            );
-            $stmt->execute([
-                ':department_id' => $departmentId,
-                ':name' => $name,
-                ':credits' => $credits,
-            ]);
-            setAdminFlash('success', 'Major added.');
         } elseif ($action === 'add_course' || $action === 'update_course') {
             [$departmentId, $name, $description, $credits, $type] = courseValues($_POST);
             if ($action === 'add_course') {
                 $stmt = $pdo->prepare('INSERT INTO Course (Dept_ID,Course_Name,Course_Description,Course_Credits,Course_Type) VALUES (:dept,:name,:description,:credits,:type)');
                 $stmt->execute([':dept' => $departmentId, ':name' => $name, ':description' => $description, ':credits' => $credits, ':type' => $type]);
                 $newCourseId = (int) $pdo->lastInsertId();
-                setAdminFlash('success', 'Course added. Add its sections and prerequisites from the course details.');
+                setAdminFlash('success', 'Course added. Add its sections and prerequisites from the course details; manage required courses from Departments & Majors.');
                 redirectManagement('courses.php', ['course_id' => $newCourseId]);
             }
             $courseId = positiveInt($_POST['course_id'] ?? null);
@@ -334,17 +263,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $semesters = $pdo->query('SELECT Semester_ID,Semester_Name,Year,Start_Date,End_Date FROM Semester ORDER BY Start_Date DESC')->fetchAll();
 $departments = $pdo->query('SELECT Dept_ID,Dept_Name FROM Department ORDER BY Dept_Name')->fetchAll();
-$facultyOptions = $pdo->query(
-    'SELECT f.Faculty_ID,u.First_Name,u.Last_Name
-     FROM Faculty f JOIN User u ON u.User_ID=f.Faculty_ID
-     ORDER BY u.Last_Name,u.First_Name'
-)->fetchAll();
-$officeOptions = $pdo->query(
-    'SELECT o.Office_ID,r.Room_No,b.Bldg_Name
-     FROM Office o JOIN Room r ON r.Room_ID=o.Office_ID
-     JOIN Building b ON b.Bldg_ID=r.Bldg_ID
-     ORDER BY b.Bldg_Name,r.Room_No'
-)->fetchAll();
 $semesterFilter = positiveInt($_GET['semester_id'] ?? null);
 $search = trim($_GET['q'] ?? '');
 $conditions = [];
@@ -371,7 +289,7 @@ $stmt->execute($params);
 $courses = $stmt->fetchAll();
 $selectedId = positiveInt($_GET['course_id'] ?? null);
 $selected = null;
-$sections = $prerequisites = $allCourses = $instructors = $lectureRooms = $days = [];
+$sections = $prerequisites = $majorRequirements = $allCourses = $instructors = $lectureRooms = $days = [];
 if ($selectedId) {
     $stmt = $pdo->prepare('SELECT c.*,d.Dept_Name FROM Course c JOIN Department d ON d.Dept_ID=c.Dept_ID WHERE c.Course_ID=:id');
     $stmt->execute([':id' => $selectedId]);
@@ -390,6 +308,16 @@ if ($selectedId) {
         $stmt = $pdo->prepare('SELECT p.Prereq_ID,p.Minimum_Grade,c.Course_Name FROM Prerequisite p JOIN Course c ON c.Course_ID=p.Prereq_ID WHERE p.Course_ID=:id ORDER BY c.Course_Name');
         $stmt->execute([':id' => $selectedId]);
         $prerequisites = $stmt->fetchAll();
+        $stmt = $pdo->prepare(
+            'SELECT m.Major_ID,m.Major_Name,d.Dept_Name
+             FROM Major_Requirement mr
+             JOIN Major m ON m.Major_ID=mr.Major_ID
+             JOIN Department d ON d.Dept_ID=m.Dept_ID
+             WHERE mr.Course_ID=:id
+             ORDER BY d.Dept_Name,m.Major_Name'
+        );
+        $stmt->execute([':id' => $selectedId]);
+        $majorRequirements = $stmt->fetchAll();
         $stmt = $pdo->prepare('SELECT Course_ID,Course_Name FROM Course WHERE Course_ID<>:id ORDER BY Course_Name');
         $stmt->execute([':id' => $selectedId]);
         $allCourses = $stmt->fetchAll();
@@ -414,35 +342,6 @@ $flash = getAdminFlash();
         <form method="post"><input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>"><input type="hidden" name="action" value="add_semester">
             <div class="form-grid"><label>Semester<select name="semester_name" required><?php foreach (['Spring','Summer','Fall','Winter'] as $name): ?><option><?= h($name) ?></option><?php endforeach; ?></select></label><label>Year<input type="number" name="year" min="1" max="32767" required></label><label>Start date<input type="date" name="start_date" required></label><label>End date<input type="date" name="end_date" required></label></div><button class="btn-submit">Add semester</button>
         </form>
-    </section>
-    <section class="form-card">
-        <h2 class="section-title">Add department</h2>
-        <?php if (!$facultyOptions || !$officeOptions): ?><p>Add at least one faculty member and office before creating a department.</p><?php else: ?>
-        <form method="post"><input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>"><input type="hidden" name="action" value="add_department">
-            <div class="form-grid">
-                <label>Department name<input name="department_name" maxlength="100" required></label>
-                <label>Department chair<select name="chair_id" required><option value="">Choose faculty</option><?php foreach ($facultyOptions as $faculty): ?><option value="<?= h($faculty['Faculty_ID']) ?>"><?= h($faculty['Last_Name'] . ', ' . $faculty['First_Name'] . ' (ID ' . $faculty['Faculty_ID'] . ')') ?></option><?php endforeach; ?></select></label>
-                <label>Department office<select name="office_id" required><option value="">Choose office</option><?php foreach ($officeOptions as $office): ?><option value="<?= h($office['Office_ID']) ?>"><?= h($office['Bldg_Name'] . ' ' . $office['Room_No']) ?></option><?php endforeach; ?></select></label>
-                <label>Email<input type="email" name="email" maxlength="127"></label>
-                <label>Phone number<input name="phone_no" maxlength="20"></label>
-                <label>Department manager<input name="dept_manager" maxlength="100"></label>
-            </div><button class="btn-submit">Add department</button>
-        </form><?php endif; ?>
-    </section>
-    <section class="form-card">
-        <h2 class="section-title">Add major</h2>
-        <?php if (!$departments): ?><p>Add a department before creating a major.</p><?php else: ?>
-        <form method="post" onsubmit="return confirm('Add this major?');">
-            <input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>">
-            <input type="hidden" name="action" value="add_major">
-            <div class="form-grid">
-                <label>Major name<input name="major_name" maxlength="100" required></label>
-                <label>Department<select name="major_dept_id" required><option value="">Choose department</option><?php foreach ($departments as $department): ?><option value="<?= h($department['Dept_ID']) ?>"><?= h($department['Dept_Name']) ?></option><?php endforeach; ?></select></label>
-                <label>Credits required (optional)<input type="number" name="credits_required" min="1" max="32767"></label>
-            </div>
-            <button class="btn-submit" type="submit">Add major</button>
-        </form>
-        <?php endif; ?>
     </section>
     <section class="form-card">
         <h2 class="section-title">Add course</h2>
@@ -470,6 +369,14 @@ $flash = getAdminFlash();
     <section class="dialog-section"><h3>Prerequisites</h3>
         <?php foreach ($prerequisites as $prereq): ?><div class="management-row"><span><?= h($prereq['Course_Name']) ?> - minimum grade <?= h($prereq['Minimum_Grade']) ?></span><form method="post"><input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>"><input type="hidden" name="action" value="remove_prerequisite"><input type="hidden" name="course_id" value="<?= h($selectedId) ?>"><input type="hidden" name="prereq_id" value="<?= h($prereq['Prereq_ID']) ?>"><input type="hidden" name="return_course_id" value="<?= h($selectedId) ?>"><button class="button-link danger">Remove</button></form></div><?php endforeach; ?>
         <form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?= h(adminCsrfToken()) ?>"><input type="hidden" name="action" value="add_prerequisite"><input type="hidden" name="course_id" value="<?= h($selectedId) ?>"><input type="hidden" name="return_course_id" value="<?= h($selectedId) ?>"><label>Prerequisite<select name="prereq_id" required><option value="">Choose course</option><?php foreach ($allCourses as $course): ?><option value="<?= h($course['Course_ID']) ?>"><?= h($course['Course_Name']) ?></option><?php endforeach; ?></select></label><label>Minimum grade<input name="minimum_grade" maxlength="15" required></label><button class="btn-submit">Add prerequisite</button></form>
+    </section>
+    <section class="dialog-section"><h3>Major requirements</h3>
+        <?php if ($majorRequirements): ?>
+            <?php foreach ($majorRequirements as $requirement): ?><div class="management-row"><span><?= h($requirement['Dept_Name']) ?> - <?= h($requirement['Major_Name']) ?></span></div><?php endforeach; ?>
+        <?php else: ?>
+            <p>This course is not currently required by any major.</p>
+        <?php endif; ?>
+        <p>Manage required courses from <a href="departments.php">Departments &amp; Majors</a>.</p>
     </section>
     <section class="dialog-section"><h3>Sections</h3>
         <div class="table-wrap"><table><thead><tr><th>CRN</th><th>Section</th><th>Semester</th><th>Instructor</th><th>Room</th><th>Meeting</th><th>Seats</th><th></th></tr></thead><tbody>

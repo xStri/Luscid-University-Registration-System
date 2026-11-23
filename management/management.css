@@ -164,6 +164,42 @@
     font-size: .9rem;
 }
 
+.department-major-list {
+    margin: 12px 0 0;
+    padding-left: 22px;
+    list-style: disc;
+}
+
+.department-major + .department-major {
+    margin-top: 16px;
+}
+
+.major-course-requirements {
+    margin: 8px 0 0 12px;
+}
+
+.major-course-requirements > strong {
+    color: #475569;
+}
+
+.major-course-list {
+    margin: 6px 0 10px;
+    padding-left: 22px;
+    list-style: circle;
+}
+
+.major-course-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.major-course-entry form {
+    margin: 0;
+}
+
 .alert-error {
     background: #fee2e2;
     color: #991b1b;
