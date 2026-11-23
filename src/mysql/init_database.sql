@@ -321,6 +321,20 @@ CREATE TABLE Enrollment (  -- Relationship between Student & Course Section
     FOREIGN KEY (CRN) REFERENCES Course_Section(CRN)
 );
 
+CREATE TABLE Attendance (
+    Attendance_ID INT PRIMARY KEY AUTO_INCREMENT,
+    CRN INT NOT NULL,
+    Student_ID INT NOT NULL,
+    `Date` DATE NOT NULL,
+    Period_ID INT NOT NULL,
+    Present BOOLEAN NOT NULL DEFAULT FALSE,
+
+    UNIQUE KEY uq_attendance_student_slot (CRN, Student_ID, `Date`, Period_ID),
+    FOREIGN KEY (CRN) REFERENCES Course_Section(CRN) ON DELETE CASCADE,
+    FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID) ON DELETE CASCADE,
+    FOREIGN KEY (Period_ID) REFERENCES Period(Period_ID) ON DELETE CASCADE
+);
+
 CREATE TABLE Waitlist (
     Student_ID INT NOT NULL,
     CRN INT NOT NULL,
