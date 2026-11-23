@@ -62,14 +62,18 @@ function courseSearchGradeMeetsMinimum($grade, $minimum): bool
 }
 
 $studentId = null;
+$isAdmin = false;
 if (isset($_SESSION['logged_in'], $_SESSION['user_id']) && $_SESSION['logged_in'] === true) {
-    $studentCheck = $pdo->prepare('SELECT Student_ID FROM Student WHERE Student_ID=:id');
-    $studentCheck->execute([':id' => $_SESSION['user_id']]);
-    $studentId = $studentCheck->fetchColumn();
-    if ($studentId !== false) {
-        $studentId = (int)$studentId;
-    } else {
-        $studentId = null;
+    $viewerId = filter_var($_SESSION['user_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($viewerId !== false) {
+        $studentCheck = $pdo->prepare('SELECT Student_ID FROM Student WHERE Student_ID=:id');
+        $studentCheck->execute([':id' => $viewerId]);
+        $studentId = $studentCheck->fetchColumn();
+        $studentId = $studentId === false ? null : (int)$studentId;
+
+        $adminCheck = $pdo->prepare('SELECT Admin_ID FROM Admin WHERE Admin_ID=:id');
+        $adminCheck->execute([':id' => $viewerId]);
+        $isAdmin = (bool)$adminCheck->fetchColumn();
     }
 }
 
@@ -613,6 +617,9 @@ if ($courses) {
                             <?php endif; ?>
                         </p>
                         <p><strong>Location:</strong> <?= courseSearchEscape($row['Bldg_Name'] . ' ' . $row['Room_No']) ?></p>
+                        <?php if ($isAdmin): ?>
+                            <a class="btn btn-secondary" href="../dashboard/roster.php?crn=<?= courseSearchEscape($row['CRN']) ?>">View Roster</a>
+                        <?php endif; ?>
                         <?php if ($studentId !== null): ?>
                             <?php if ($isRegistered): ?>
                                 <p class="registration-status">You are registered for this section.</p>
