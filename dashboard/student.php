@@ -71,22 +71,42 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $pdo->rollBack();
                     $majorFlash = 'The student account could not be found.';
                 } else {
-                    $deleteParams = array_merge([$userID], $majorIds);
-                    $deleteStmt = $pdo->prepare(
-                        "DELETE FROM Student_Major
-                         WHERE Student_ID=? AND Program_Type='Major' AND Major_ID NOT IN ($placeholders)"
+                    $studentMinorsLock = $pdo->prepare(
+                        "SELECT Major_ID FROM Student_Major
+                         WHERE Student_ID=? AND Program_Type='Minor' FOR UPDATE"
                     );
-                    $deleteStmt->execute($deleteParams);
-                    $saveMajorStmt = $pdo->prepare(
-                        "INSERT INTO Student_Major (Student_ID,Major_ID,Program_Type)
-                         VALUES (?,?,'Major')
-                         ON DUPLICATE KEY UPDATE Program_Type='Major'"
-                    );
-                    foreach ($majorIds as $majorId) {
-                        $saveMajorStmt->execute([$userID, $majorId]);
+                    $studentMinorsLock->execute([$userID]);
+                    $minorIds = array_map('intval', $studentMinorsLock->fetchAll(PDO::FETCH_COLUMN));
+                    $maxMajorCount = count($minorIds) === 0 ? 2 : 1;
+                    if (count($minorIds) > 1) {
+                        $pdo->rollBack();
+                        $majorFlash = 'Your account has multiple minors. Contact an administrator to correct your program declarations before changing majors.';
+                    } elseif (array_intersect($majorIds, $minorIds)) {
+                        $pdo->rollBack();
+                        $majorFlash = 'An existing minor cannot also be selected as a major.';
+                    } elseif (count($majorIds) > $maxMajorCount) {
+                        $pdo->rollBack();
+                        $majorFlash = count($minorIds) === 1
+                            ? 'With one minor, you may declare no more than one major.'
+                            : 'You may declare no more than two majors.';
+                    } else {
+                        $deleteParams = array_merge([$userID], $majorIds);
+                        $deleteStmt = $pdo->prepare(
+                            "DELETE FROM Student_Major
+                             WHERE Student_ID=? AND Program_Type='Major' AND Major_ID NOT IN ($placeholders)"
+                        );
+                        $deleteStmt->execute($deleteParams);
+                        $saveMajorStmt = $pdo->prepare(
+                            "INSERT INTO Student_Major (Student_ID,Major_ID,Program_Type)
+                             VALUES (?,?,'Major')
+                             ON DUPLICATE KEY UPDATE Program_Type='Major'"
+                        );
+                        foreach ($majorIds as $majorId) {
+                            $saveMajorStmt->execute([$userID, $majorId]);
+                        }
+                        $pdo->commit();
+                        $majorFlash = 'Your major selection has been updated.';
                     }
-                    $pdo->commit();
-                    $majorFlash = 'Your major selection has been updated.';
                 }
             }
         }
@@ -128,7 +148,7 @@ $studentMajors = $studentMajorsStmt->fetchAll();
 $declaredMajorIds = array_fill_keys(array_column($studentMajors, 'Major_ID'), true);
 
 $studentMinorsStmt = $pdo->prepare(
-    "SELECT m.Major_Name,d.Dept_Name
+    "SELECT sm.Major_ID,m.Major_Name,d.Dept_Name
      FROM Student_Major sm
      JOIN Major m ON m.Major_ID=sm.Major_ID
      JOIN Department d ON d.Dept_ID=m.Dept_ID
@@ -137,6 +157,15 @@ $studentMinorsStmt = $pdo->prepare(
 );
 $studentMinorsStmt->execute([':student_id' => $userID]);
 $studentMinors = $studentMinorsStmt->fetchAll();
+$minorCount = count($studentMinors);
+$maxMajorCount = $minorCount === 0 ? 2 : ($minorCount === 1 ? 1 : 0);
+$minorMajorIds = array_fill_keys(array_map('intval', array_column($studentMinors, 'Major_ID')), true);
+$majorOptions = array_values(array_filter(
+    $majorOptions,
+    static function ($major) use ($minorMajorIds) {
+        return !isset($minorMajorIds[(int)$major['Major_ID']]);
+    }
+));
 
 $advisorsStmt = $pdo->prepare(
     'SELECT f.Faculty_ID,u.First_Name,u.Last_Name,l.Email,b.Bldg_Name,r.Room_No
@@ -348,50 +377,6 @@ function renderCourseTable($courses) {
             <main class="main-content">
                 <h1 class="welcome-header">Welcome, <?= studentEscape($user['First_Name']) ?> <?= studentEscape($user['Last_Name']) ?></h1>
 
-                <section id="major-program" class="student-dashboard-panel">
-                    <h2 class="section-title">Declare or Change Major</h2>
-                    <p>Select your major or majors below. Existing minor declarations are kept unchanged.</p>
-                    <?php if ($majorFlash !== ''): ?>
-                        <p class="student-flash" role="status"><?= studentEscape($majorFlash) ?></p>
-                    <?php endif; ?>
-                    <?php if (!$majorOptions): ?>
-                        <p class="student-empty">No majors are currently available to declare.</p>
-                    <?php else: ?>
-                        <form method="POST" action="student.php#major-program" class="major-selection-form">
-                            <input type="hidden" name="csrf_token" value="<?= studentEscape($_SESSION['student_major_csrf']) ?>">
-                            <input type="hidden" name="action" value="update_majors">
-                            <fieldset>
-                                <legend>Available majors</legend>
-                                <div class="major-options">
-                                    <?php foreach ($majorOptions as $major): ?>
-                                        <label class="major-option">
-                                            <input
-                                                type="checkbox"
-                                                name="major_ids[]"
-                                                value="<?= studentEscape($major['Major_ID']) ?>"
-                                                <?= isset($declaredMajorIds[$major['Major_ID']]) ? 'checked' : '' ?>
-                                            >
-                                            <span>
-                                                <strong><?= studentEscape($major['Major_Name']) ?></strong>
-                                                <small><?= studentEscape($major['Dept_Name']) ?></small>
-                                            </span>
-                                        </label>
-                                    <?php endforeach; ?>
-                                </div>
-                            </fieldset>
-                            <button type="submit" class="btn-submit">Save Majors</button>
-                        </form>
-                    <?php endif; ?>
-                    <?php if ($studentMinors): ?>
-                        <p class="student-current-minors">
-                            <strong>Current minors:</strong>
-                            <?= studentEscape(implode(', ', array_map(function ($minor) {
-                                return $minor['Major_Name'];
-                            }, $studentMinors))) ?>
-                        </p>
-                    <?php endif; ?>
-                </section>
-
                 <section class="student-dashboard-panel">
                     <h2 class="section-title">Assigned Advisors</h2>
                     <?php if (!$advisors): ?>
@@ -469,9 +454,89 @@ function renderCourseTable($courses) {
                         </div>
                     <?php endif; ?>
                 </section>
+
+                <section id="major-program" class="student-dashboard-panel">
+                    <h2 class="section-title">Declare or Change Major</h2>
+                    <?php if ($minorCount === 1): ?>
+                        <p>You have one minor, so you may declare up to one major.</p>
+                    <?php elseif ($minorCount === 0): ?>
+                        <p>You may declare up to two majors or one major and one minor.</p>
+                    <?php endif; ?>
+                    <?php if ($majorFlash !== ''): ?>
+                        <p class="student-flash" role="status"><?= studentEscape($majorFlash) ?></p>
+                    <?php endif; ?>
+                    <?php if ($minorCount > 1): ?>
+                        <p class="student-empty">Major declarations cannot be changed while multiple minors are on your account.</p>
+                    <?php elseif (!$majorOptions): ?>
+                        <p class="student-empty">No majors are currently available to declare.</p>
+                    <?php else: ?>
+                        <form
+                            method="POST"
+                            action="student.php#major-program"
+                            class="major-selection-form"
+                            data-max-majors="<?= studentEscape($maxMajorCount) ?>"
+                        >
+                            <input type="hidden" name="csrf_token" value="<?= studentEscape($_SESSION['student_major_csrf']) ?>">
+                            <input type="hidden" name="action" value="update_majors">
+                            <fieldset>
+                                <legend>Available majors</legend>
+                                <div class="major-options">
+                                    <?php foreach ($majorOptions as $major): ?>
+                                        <label class="major-option">
+                                            <input
+                                                type="checkbox"
+                                                name="major_ids[]"
+                                                value="<?= studentEscape($major['Major_ID']) ?>"
+                                                <?= isset($declaredMajorIds[$major['Major_ID']]) ? 'checked' : '' ?>
+                                            >
+                                            <span>
+                                                <strong><?= studentEscape($major['Major_Name']) ?></strong>
+                                                <small><?= studentEscape($major['Dept_Name']) ?></small>
+                                            </span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </fieldset>
+                            <p id="major-selection-limit" class="student-empty" role="status">
+                                Select no more than <?= studentEscape($maxMajorCount) ?> major<?= $maxMajorCount === 1 ? '' : 's' ?>.
+                            </p>
+                            <button type="submit" class="btn-submit">Save Majors</button>
+                        </form>
+                    <?php endif; ?>
+                    <?php if ($studentMinors): ?>
+                        <p class="student-current-minors">
+                            <strong>Current minors:</strong>
+                            <?= studentEscape(implode(', ', array_map(function ($minor) {
+                                return $minor['Major_Name'];
+                            }, $studentMinors))) ?>
+                        </p>
+                    <?php endif; ?>
+                </section>
             </main>
         </div>
         <script>
+            var majorSelectionForm = document.querySelector('.major-selection-form');
+            if (majorSelectionForm) {
+                var maxMajorCount = Number(majorSelectionForm.dataset.maxMajors);
+                var majorCheckboxes = majorSelectionForm.querySelectorAll('input[name="major_ids[]"]');
+                var majorSelectionLimit = document.getElementById('major-selection-limit');
+                var updateMajorSelection = function () {
+                    var selectedCount = Array.prototype.filter.call(majorCheckboxes, function (checkbox) {
+                        return checkbox.checked;
+                    }).length;
+                    majorCheckboxes.forEach(function (checkbox) {
+                        checkbox.disabled = !checkbox.checked && selectedCount >= maxMajorCount;
+                    });
+                    if (majorSelectionLimit) {
+                        majorSelectionLimit.textContent = selectedCount + ' of ' + maxMajorCount + ' major selections used.';
+                    }
+                };
+                majorCheckboxes.forEach(function (checkbox) {
+                    checkbox.addEventListener('change', updateMajorSelection);
+                });
+                updateMajorSelection();
+            }
+
             document.querySelectorAll('.schedule-course-trigger').forEach(function (button) {
                 button.addEventListener('click', function () {
                     var dialog = document.getElementById(button.getAttribute('aria-controls'));
